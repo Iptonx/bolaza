@@ -73,26 +73,3 @@ export const TIPOS = [
   return { ...t, i, geo, g: undefined };
 });
 export const T = Object.fromEntries(TIPOS.map(t => [t.id, t.i]));
-
-// Ovillo de lana con franjas de manta andina
-export function lana() {
-  const l = document.createElement('canvas');
-  l.width = 512;
-  l.height = 256;
-  const c = l.getContext('2d'), F = [ROSA, NEG, AMA, CEL, ROSA, VER, NEG, NAR, MOR, AMA];
-  let y = 0;
-  for (let k = 0; y < 256; k++) {
-    const h = [22, 6, 14, 26, 8][k % 5];
-    c.fillStyle = F[k % F.length];
-    c.fillRect(0, y, 512, h);
-    if (h > 20) { // rombos
-      c.fillStyle = F[(k + 3) % F.length];
-      for (let x = 0; x < 512; x += 32) { c.beginPath(); c.moveTo(x, y + h / 2); c.lineTo(x + 16, y + 2); c.lineTo(x + 32, y + h / 2); c.lineTo(x + 16, y + h - 2); c.fill(); }
-    }
-    y += h;
-  }
-  const t = new THREE.CanvasTexture(l);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
