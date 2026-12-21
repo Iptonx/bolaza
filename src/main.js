@@ -3,7 +3,8 @@ import '@fontsource/rubik/latin-700.css';
 import './estilo.css';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TIPOS, T, lana } from './cosas.js';
+import { TIPOS, T } from './cosas.js';
+import { crearOvillo } from './lana.js';
 import * as M from './musica.js';
 
 const $ = id => document.getElementById(id);
@@ -79,8 +80,7 @@ escena.add(cielo);
 }
 
 // ---------- La bola ----------
-const bola = new THREE.Group(), ovillo = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 26), new THREE.MeshLambertMaterial({ map: lana() }));
-ovillo.castShadow = true;
+const bola = new THREE.Group(), ovillo = crearOvillo();
 bola.add(ovillo);
 escena.add(bola);
 
