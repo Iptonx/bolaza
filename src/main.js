@@ -3,7 +3,7 @@ import '@fontsource/rubik/latin-700.css';
 import './estilo.css';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TIPOS, T } from './cosas.js';
+import { TIPOS, T, letreros } from './cosas.js';
 import { crearOvillo } from './lana.js';
 import * as M from './musica.js';
 
@@ -47,24 +47,63 @@ cielo.renderOrder = 10; // al final, solo donde quedó vacío
 cielo.frustumCulled = false;
 escena.add(cielo);
 
+// Qué hay en cada manzana (0 casas, 1 parque, 2 monumento) para pintarle el suelo
+const manzanas = new THREE.DataTexture(new Uint8Array(11 * 11 * 4), 11, 11);
 // Piso: mar, playa, pistas, veredas y plaza en un solo material (una capa, para gráficas modestas)
 {
   const m = new THREE.MeshLambertMaterial();
   m.onBeforeCompile = c => {
+    c.uniforms.manzanas = { value: manzanas };
     c.vertexShader = 'varying vec2 vS;\n' + c.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vS = position.xz;');
     c.fragmentShader = `varying vec2 vS;
       vec3 tono(int h){ vec3 c = vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.; return pow(c, vec3(2.2)); }
       float menor(float v, float lim){ float w = max(fwidth(v), .0001); return 1. - smoothstep(lim - w * .7, lim + w * .7, v); }
+      uniform sampler2D manzanas;
+      float azarP(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float ruidoP(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(azarP(i), azarP(i + vec2(1., 0.)), f.x), mix(azarP(i + vec2(0., 1.)), azarP(i + vec2(1., 1.)), f.x), f.y); }
       ` + c.fragmentShader.replace('#include <color_fragment>', `
-      float r = length(vS);
+      float r = length(vS), manchas = ruidoP(vS * .23);
+      float cerca = 1. - smoothstep(.15, .5, max(fwidth(vS.x), fwidth(vS.y))); // el detalle fino se apaga de lejos
       vec2 q = abs(fract(vS / ${CUADRA}.) - .5) * ${CUADRA}.;        // distancia al eje de cada pista
       vec2 b = abs(fract(vS / ${CUADRA}. + .5) - .5) * ${CUADRA}.;   // distancia al centro de la manzana
-      vec3 k = mix(tono(0x7a35b8), tono(0xa34fd6), menor(max(b.x, b.y), 15.5) * menor(r, 246.));
-      k = mix(k, tono(0x33195c), menor(min(q.x, q.y), 6.));
-      vec2 g = step(fract(vS.yx / 8.), vec2(.42)) * step(vec2(7.5), q.yx);
-      k = mix(k, tono(0xffe600), max(menor(q.x, .18) * g.x, menor(q.y, .18) * g.y));
-      vec2 l = floor((vS + 16.) / 2.);
-      k = mix(k, mix(tono(0xff6fb0), tono(0xff9a4d), mod(l.x + l.y, 2.)), menor(max(abs(vS.x), abs(vS.y)), 16.));
+      float eje = min(q.x, q.y), otro = max(q.x, q.y), mz = max(b.x, b.y);
+      vec2 cual = floor(vS / ${CUADRA}. + .5);
+      float tipo = texture2D(manzanas, (cual + 5.5) / 11.).r * 255.;
+      // Veredas de losetas con su sardinel amarillo
+      vec2 los = abs(fract(vS / 1.5) - .5) * 1.5;
+      vec3 k = mix(tono(0xc08fd0), tono(0x9a63b4), menor(.75 - max(los.x, los.y), .035) * cerca);
+      // Dentro de la manzana: tierra, parque con sus caminitos o losa de monumento
+      vec3 lote = mix(tono(0xc9785a), tono(0xb5624c), manchas);
+      if (tipo > 1.5) lote = mix(tono(0xe0a06a), tono(0xcf8450), step(.5, fract((vS.x + vS.y) / 6.)));
+      else if (tipo > .5) {
+        lote = mix(tono(0x18a558), tono(0x2cc96e), step(.5, fract(vS.x / 5.)));
+        lote = mix(lote, tono(0xffb3c9), max(menor(abs(b.x - b.y), 1.1), menor(abs(length(b) - 6.), .9)));
+      }
+      k = mix(k, lote, menor(mz, 15.5) * menor(r, 246.));
+      k = mix(k, tono(0xffd400), menor(abs(eje - 6.2), .2));
+      // Pista parchada y con sus huecos
+      vec3 pista = mix(tono(0x3b2a52), tono(0x2c1c42), step(.62, ruidoP(floor(vS / 2.6))));
+      pista = mix(pista, tono(0x4a3765), manchas * .5);
+      float hueco = ruidoP(vS * .8) * step(otro, 40.) * smoothstep(10.8, 12., otro);
+      pista = mix(pista, tono(0x8f6a72), smoothstep(.88, .895, hueco) * cerca);
+      pista = mix(pista, tono(0x150a22), smoothstep(.915, .93, hueco) * cerca);
+      vec2 a = q.x < q.y ? vS.xy : vS.yx;                              // a.y corre a lo largo de la pista
+      pista = mix(pista, tono(0xffe600), menor(eje, .18) * step(fract(a.y / 8.), .42) * step(11.5, otro));
+      float cebra = menor(abs(otro - 9.2), 1.4) * step(fract((eje + .35) / 1.4), .5) * menor(eje, 5.6);
+      pista = mix(pista, tono(0xfff6e8), cebra * step(6., otro));
+      float lomo = menor(23. - otro, .55) * step(.55, ruidoP(floor(vS / ${CUADRA}.) * 7.3 + 3.)); // rompemuelles
+      pista = mix(pista, mix(tono(0xffd400), tono(0x1b1030), step(.5, fract(eje / 1.6))), lomo);
+      k = mix(k, pista, menor(eje, 6.));
+      // Plaza de Armas: losetas con chakanas
+      vec2 ch = abs(fract((vS + 2.) / 4.) - .5) * 4.;
+      float cruz = max(max(menor(ch.x, .5) * menor(ch.y, 1.5), menor(ch.x, 1.5) * menor(ch.y, .5)), menor(max(ch.x, ch.y), 1.));
+      cruz *= 1. - menor(length(ch), .38);
+      vec2 l = floor((vS + 2.) / 4.);
+      vec3 plaza = mix(tono(0xff8f5a), tono(0xff6fa8), mod(l.x + l.y, 2.));
+      plaza = mix(plaza, mix(tono(0xffd23c), tono(0xd62a6e), mod(l.x + l.y, 2.)), cruz);
+      plaza = mix(plaza, tono(0x7a1f5c), menor(abs(max(abs(vS.x), abs(vS.y)) - 15.6), .3));
+      k = mix(k, plaza, menor(max(abs(vS.x), abs(vS.y)), 16.));
       k = mix(tono(0xffc46b), k, menor(r, ${BORDE + 12}.));
       diffuseColor.rgb = mix(tono(0x1ba8d8), k, menor(r, ${BORDE + 26}.));`);
   };
@@ -85,8 +124,8 @@ bola.add(ovillo);
 escena.add(bola);
 
 // ---------- Objetos: una malla instanciada por tipo suelta y otra pegada a la bola ----------
-const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-const CUANTOS = { chapa: 90, limon: 80, aji: 70, papa: 60, gaseosa: 75, pollo: 55, cuy: 60, pelota: 45, gallina: 55, cono: 50, jaba: 45, gas: 40, silla: 50, perro: 40, senora: 60, causa: 60, llama: 36, carretilla: 40, mototaxi: 46, arbol: 80, auto: 40, kiosko: 34, combi: 34, palmera: 46, micro: 20, casa1: 60, casa2: 60, casa3: 60, huaca: 9, edificio: 14, iglesia: 6, rueda: 5, cerro: 1 };
+const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: letreros });
+const CUANTOS = { chapa: 90, limon: 80, aji: 70, papa: 60, gaseosa: 75, pollo: 55, cuy: 60, pelota: 45, gallina: 55, cono: 50, jaba: 45, gas: 40, silla: 50, perro: 40, senora: 60, causa: 60, llama: 36, carretilla: 40, mototaxi: 46, arbol: 70, auto: 40, kiosko: 34, combi: 34, palmera: 46, micro: 20, casa1: 45, casa2: 45, casa3: 45, ladrillo: 45, casona: 45, torito: 45, banca: 22, heladero: 16, farol: 20, puesto: 34, poste: 130, muro: 26, pileta: 1, huaca: 9, edificio: 14, iglesia: 6, rueda: 5, cerro: 1 };
 const sueltos = TIPOS.map(t => {
   const m = new THREE.InstancedMesh(t.geo, mat, CUANTOS[t.id]);
   m.frustumCulled = false;
@@ -117,7 +156,7 @@ function filtrar() {
   for (const o of objetos) {
     if (o.ido) continue;
     const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz;
-    if (o.s * o.s < d2 * 5e-5) continue;
+    if (o.s * o.s < d2 * 1e-4) continue;
     bulto.center.set(o.x, o.h / 2, o.z);
     bulto.radius = max(o.r * 1.5, o.h * .6) + Rv * .5; // margen para que no desaparezcan sombras en el borde
     if (!tronco.intersectsSphere(bulto)) continue;
@@ -126,7 +165,7 @@ function filtrar() {
   sueltos.forEach((m, i) => {
     m.count = n16[i];
     m.visible = m.count > 0;
-    m.castShadow = TIPOS[i].s > Rv * .16;
+    m.castShadow = TIPOS[i].s > Rv * .24;
     const a = m.instanceMatrix;
     a.clearUpdateRanges();
     a.addUpdateRange(0, m.count * 16);
@@ -180,6 +219,47 @@ function regar(id, r0, r1, n = CUANTOS[id]) { // reparte en un anillo alrededor 
     if (libre(x, z, t.r * 1.15, true) && nuevo(id, x, z)) k++;
   }
 }
+// Postes, su maraña de cables y los banderines de Fiestas Patrias
+const HILOS = 3, TRAMOS = 8;
+const cables = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#1b1030' }));
+const banderines = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+cables.frustumCulled = banderines.frustumCulled = false;
+escena.add(cables, banderines);
+function tender() {
+  const lin = [], ban = [], col = [];
+  const unir = (a, b, fiesta) => {
+    if (!a || !b) return;
+    const c = { l0: lin.length, b0: ban.length }, dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz), ux = dx / d, uz = dz / d;
+    const punto = (t, h) => [a.x + dx * t + (fiesta ? 0 : uz * (h - 1) * .9), mezcla(a.h, b.h, t) * (fiesta ? .8 : .94) - sin(t * PI) * (fiesta ? .5 : .55 + h * .35), a.z + dz * t - (fiesta ? 0 : ux * (h - 1) * .9)];
+    for (let h = 0; h < (fiesta ? 1 : HILOS); h++) for (let i = 0; i < TRAMOS; i++) lin.push(...punto(i / TRAMOS, h), ...punto((i + 1) / TRAMOS, h));
+    if (fiesta) for (let i = 0, n = round(d / .75); i < n; i++) {
+      const p = punto((i + .5) / n, 0), k = i % 2 ? [1, 1, 1] : [.9, .02, .06];
+      ban.push(p[0] - ux * .28, p[1], p[2] - uz * .28, p[0] + ux * .28, p[1], p[2] + uz * .28, p[0], p[1] - .65, p[2]);
+      col.push(...k, ...k, ...k);
+    }
+    c.l1 = lin.length; c.b1 = ban.length;
+    for (const o of [a, b]) (o.cables ??= []).push(c);
+  };
+  const lado = 6.9, poner = (x, z) => hypot(x, z) < BORDE - 14 && hypot(x, z + 222) > 42 ? nuevo('poste', x, z, 0, .96 + random() * .08) : null;
+  for (const eje of [-69, -23, 23, 69]) {
+    let antes = null;
+    for (let i = -8; i <= 8; i++) {
+      const o = poner(eje + lado * sign(eje), i * 23 + (i % 2 ? 9 : 0));
+      unir(antes, o);
+      antes = o;
+      if (o && abs(eje) === 23 && abs(i) < 6) { const p = poner(eje - lado * sign(eje), o.z); unir(o, p, true); }
+    }
+  }
+  for (const [m, v] of [[cables, lin], [banderines, ban]]) { m.geometry.dispose(); m.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); }
+  banderines.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+}
+function cortar(o) { // al llevarse un poste se caen sus cables
+  for (const c of o.cables) {
+    cables.geometry.attributes.position.array.fill(0, c.l0, c.l1);
+    banderines.geometry.attributes.position.array.fill(0, c.b0, c.b1);
+  }
+  cables.geometry.attributes.position.needsUpdate = banderines.geometry.attributes.position.needsUpdate = true;
+}
 function fundar() {
   objetos = []; moviles = []; rejilla = new Map(); rejillaG = new Map(); cuenta = TIPOS.map(() => 0);
   for (const m of pegados) m.count = 0;
@@ -190,23 +270,31 @@ function fundar() {
     const d = hypot(i, j);
     if (d > 0 && d * CUADRA < BORDE - 26 && hypot(i * CUADRA, j * CUADRA + 222) > 50) cuadras.push({ x: i * CUADRA, z: j * CUADRA, d: d + random() * .7 });
   }
+  manzanas.image.data.fill(0);
+  const suelo = (c, v) => { manzanas.image.data[(round(c.z / CUADRA + 5) * 11 + round(c.x / CUADRA + 5)) * 4] = v; };
   cuadras.sort((a, b) => b.d - a.d);
   const grandes = ['iglesia', 'rueda', 'huaca', 'edificio', 'edificio', 'huaca', 'iglesia', 'edificio', 'rueda', 'edificio', 'huaca'];
   cuadras.forEach((c, n) => {
     const giro = floor(random() * 4) * PI / 2;
-    if (n % 2 === 0 && n < 66) nuevo(grandes[(n / 2) % grandes.length], c.x, c.z, giro, .9 + random() * .2);
-    else if (n % 7 === 3) { for (let k = 0; k < 9; k++) { const x = c.x + (random() - .5) * 26, z = c.z + (random() - .5) * 26; if (libre(x, z, 2)) nuevo(k % 3 ? 'arbol' : 'palmera', x, z); } }
-    else for (const [x, z, a] of [[-10, -10, PI], [0, -10.2, PI], [10, -10, PI], [-10, 10, 0], [0, 10.2, 0], [10, 10, 0]]) if (random() < .8) nuevo(['casa1', 'casa2', 'casa3'][floor(random() * 3)], c.x + x, c.z + z, a, .92 + random() * .12);
+    if (n % 2 === 0 && n < 66) { suelo(c, 2); nuevo(grandes[(n / 2) % grandes.length], c.x, c.z, giro, .9 + random() * .2); }
+    else if (n % 7 === 3) { suelo(c, 1); for (let k = 0; k < 9; k++) { const x = c.x + (random() - .5) * 26, z = c.z + (random() - .5) * 26; if (libre(x, z, 2)) nuevo(k % 3 ? 'arbol' : 'palmera', x, z); } }
+    else for (const [x, z, a] of [[-10, -10, PI], [0, -10.2, PI], [10, -10, PI], [-10, 10, 0], [0, 10.2, 0], [10, 10, 0]]) if (random() < .8) nuevo(['casa1', 'casa2', 'casa3', 'ladrillo', 'casona'][floor(random() * 5)], c.x + x, c.z + z, a, .92 + random() * .12);
   });
+  manzanas.needsUpdate = true;
+  // Plaza de Armas
+  nuevo('pileta', 0, -10.5, 0, 1);
+  for (const [x, z, a] of [[-6, -14, 0], [6, -14, 0], [-14, -6, PI / 2], [-14, 6, PI / 2], [14, -6, -PI / 2], [14, 6, -PI / 2], [-6, 14, PI], [6, 14, PI]]) nuevo('banca', x, z, a, 1);
+  for (const x of [-14.5, 0, 14.5]) for (const z of [-14.5, 0, 14.5]) if (x || z) nuevo('farol', x, z, 0, 1);
+  tender();
   // Carros por las pistas
   for (const [id, n] of [['mototaxi', 46], ['auto', 40], ['combi', 34], ['micro', 20]]) for (let k = 0; k < n; k++) {
     const lejos = id === 'mototaxi' ? 3 : 5, c = (floor(random() * lejos * 2) - lejos + .5) * CUADRA, s = random() < .5 ? 1 : -1, p = (random() - .5) * 2 * (id === 'mototaxi' ? 150 : 225);
     const enX = random() < .5, o = nuevo(id, enX ? p : c - s * 3, enX ? c + s * 3 : p, enX ? s * PI / 2 : s > 0 ? 0 : PI, .95 + random() * .1);
     if (o) { o.enX = enX; o.sentido = s; o.v = TIPOS[T[id]].carro * (.7 + random() * .5); }
   }
-  regar('kiosko', 24, 170); regar('arbol', 26, 190); regar('palmera', 50, 235);
+  regar('muro', 24, 200); regar('puesto', 20, 120); regar('heladero', 17, 110); regar('banca', 26, 120); regar('kiosko', 24, 170); regar('arbol', 26, 190); regar('palmera', 50, 235);
   regar('carretilla', 15, 95); regar('senora', 14, 90); regar('causa', 14, 100); regar('llama', 18, 110);
-  regar('silla', 8, 50); regar('perro', 9, 55); regar('gas', 8, 50); regar('jaba', 7, 42); regar('cono', 6, 42); regar('gallina', 6, 38);
+  regar('silla', 8, 50); regar('perro', 9, 55); regar('gas', 8, 50); regar('jaba', 7, 42); regar('cono', 6, 42); regar('torito', 6, 40); regar('gallina', 6, 38);
   regar('pelota', 4, 28); regar('cuy', 4, 26); regar('pollo', 3.5, 24); regar('gaseosa', 3, 24);
   regar('papa', 1.5, 15); regar('aji', 1.2, 14); regar('limon', .9, 13); regar('chapa', .7, 12);
 }
@@ -219,8 +307,8 @@ try { record = +localStorage.getItem(CLAVE) || 0; } catch { /* sin almacenamient
 const poner = e => { estado = e; document.body.dataset.estado = e; };
 const medida = r => (r * 2).toFixed(r < 5 ? 2 : 1).replace('.', ',') + ' m';
 const NIVELES = [
-  [.25, 'chapitas, limones y ajíes'], [.28, 'cuyes, pollos y gaseosas'], [.44, 'gallinas, conos y jabas'], [.65, 'sillas y perros calatos'],
-  [1.02, 'señoras, causas y llamas'], [1.85, 'mototaxis y carretillas'], [3, 'combis, ticos y árboles'], [5.8, 'casas y micros'], [7, 'casas de tres pisos'], [11.4, 'huacas, edificios e iglesias'], [22.4, '¡el cerro!'],
+  [.25, 'chapitas, limones y ajíes'], [.28, 'cuyes, pollos y gaseosas'], [.44, 'gallinas, conos y toritos'], [.65, 'sillas y perros calatos'],
+  [1.02, 'señoras, causas y llamas'], [1.85, 'mototaxis, heladeros y faroles'], [3, 'combis, postes y árboles'], [5.8, 'casas y micros'], [7, 'casas de tres pisos'], [11.4, 'huacas, edificios e iglesias'], [22.4, '¡el cerro!'],
 ];
 
 function reiniciar() {
@@ -243,6 +331,7 @@ const mostrar = (el, t) => { el.textContent = t; el.classList.remove('ver'); voi
 const qi = new THREE.Quaternion(), qo = new THREE.Quaternion(), dir = V(), base = V();
 function pegar(o) {
   o.ido = true;
+  if (o.cables) cortar(o);
   const m = pegados[o.t.i], n = m.count++;
   // Se queda en la postura en que lo tocó, apenas hundido en la bola
   qo.setFromAxisAngle(ARRIBA, o.a);
@@ -253,7 +342,7 @@ function pegar(o) {
   m.setMatrixAt(n, mt);
   m.instanceMatrix.needsUpdate = true;
   const rel = o.s / R;
-  R = Math.cbrt(R ** 3 + mezcla(1, .42, entre((R - .8) / 3.2, 0, 1)) * o.s ** 3);
+  R = Math.cbrt(R ** 3 + mezcla(.92, .33, entre((R - .8) / 3.2, 0, 1)) * o.s ** 3);
   comidos[o.t.i]++;
   if (estado !== 'jugando') return;
   racha = tiempo - rachaT < .7 ? racha + 1 : 0;
@@ -287,7 +376,8 @@ function pasear(dt) {
     if (o.t.carro) {
       const c = o.enX ? 'x' : 'z';
       o[c] += o.sentido * o.v * dt;
-      if (abs(o[c]) > 240) o[c] = -240 * sign(o[c]);
+      const lim = sqrt(max(900, 246 ** 2 - o[o.enX ? 'z' : 'x'] ** 2)); // la pista se acaba en la playa
+      if (abs(o[c]) > lim) o[c] = -lim * sign(o[c]);
     } else {
       const dx = o.x - pos.x, dz = o.z - pos.z, d = hypot(dx, dz), susto = o.s < R * CABE && d < R * 3.2 + 1.5;
       o.reloj -= dt;
@@ -395,7 +485,7 @@ function dibujar(dt) {
   for (let i = 3; i <= 8; i++) {
     const x = pos.x + cx * i / 8, z = pos.z + cz * i / 8, y = mezcla(pos.y, alto, i / 8);
     let tapa = false;
-    for (const o of cerca(x, z, 12)) if (!o.ido && o.s > R * CABE && o.h > y && hypot(o.x - x, o.z - z) < o.r * .95 + .2) { tapa = true; break; }
+    for (const o of cerca(x, z, 12)) if (!o.ido && o.r > .6 && o.s > R * CABE && o.h > y && hypot(o.x - x, o.z - z) < o.r * .95 + .2) { tapa = true; break; }
     if (tapa) { k = max(.3, (i - 1) / 8); break; }
   }
   const f = 1 - exp(-dt * 5.5);
@@ -499,7 +589,7 @@ renderer.setAnimationLoop(ahora => {
   const dt = min(.05, max(.001, (ahora - antes) / 1000));
   antes = ahora;
   media = mezcla(media, dt * 1000, .02);
-  if (media > 21 && nitidez > 1) { nitidez = max(1, nitidez - .25); media = 16; encuadrar(); } // si va lento, baja la resolución
+  if (media > 21 && nitidez > .7) { nitidez = max(.7, min(nitidez, devicePixelRatio) - .2); media = 16; encuadrar(); } // si va lento, baja la resolución
   if (estado !== 'pausa') paso(dt);
   M.seguir();
   dibujar(dt);
