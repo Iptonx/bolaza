@@ -4,6 +4,8 @@ Una bola de lana rueda por el barrio y **todo lo que toca se le pega**. Empieza 
 
 Juego 3D para el navegador, hecho con [Three.js](https://threejs.org) y colores de afiche chicha.
 
+**[▶ Jugar ahora](https://iptonx.github.io/bolaza/)** (en computadora o celular, sin instalar nada)
+
 ![Pantalla de inicio de Bolaza](docs/inicio.jpg)
 
 ## Así va creciendo
@@ -62,4 +64,4 @@ npm run build   # deja todo el juego en dist/index.html
 
 ## Otras webs de la serie
 
-[Mini planeta](https://github.com/Iptonx/mini-planeta) · [Vuelo de papel](https://github.com/Iptonx/vuelo-de-papel) · [Sombra secreta](https://github.com/Iptonx/sombra-secreta)
+[Mini planeta](https://github.com/Iptonx/mini-planeta) · [Vuelo de papel](https://github.com/Iptonx/vuelo-de-papel) · [Sombra secreta](https://github.com/Iptonx/sombra-secreta) · [Tumbatodo](https://github.com/Iptonx/tumbatodo)
