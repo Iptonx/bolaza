@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bolaza</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23140526'/><circle cx='16' cy='16' r='11' fill='%23ff2e88'/><path d='M6 12h20M5 17h22M7 22h18' stroke='%23ffe600' stroke-width='2.5'/></svg>">
+</head>
+<body data-estado="inicio">
+<canvas id="escena"></canvas>
+
+<div id="tam"><strong id="metros">0,50 m</strong><span id="sirve"></span></div>
+<div id="tiempo">3:00</div>
+<p id="grito" aria-live="polite"></p>
+<p id="pego"></p>
+<div id="palanca" hidden><i></i></div>
+<div id="mandos">
+  <button id="pausa">Pausa</button>
+  <button id="sonido" aria-pressed="true">Música</button>
+</div>
+
+<section id="inicio">
+  <h1>Bolaza</h1>
+  <p>Rueda, pega todo lo que puedas y trágate el cerro en 3 minutos.</p>
+  <button class="neon" id="jugar">¡A rodar!</button>
+  <p class="ayuda"><span class="raton">Flechas o WASD, o mantén presionado el mouse y dirige</span><span class="dedo">Arrastra el dedo para dirigir la bola</span></p>
+</section>
+
+<section id="fin">
+  <div class="afiche">
+    <p id="rango"></p>
+    <h2 id="final"></h2>
+    <p id="record"></p>
+    <ul id="lista"></ul>
+    <button class="neon" id="otra">¡Otra vez!</button>
+  </div>
+</section>
+
+<section id="detenido"><h2>Pausa</h2><button class="neon" id="seguir">Seguir</button></section>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
