@@ -31,6 +31,7 @@ export function despertar() {
     ctx.resume();
   } catch { ctx = null; }
 }
+// El botón apaga solo la música: los efectos van directo a "todo"
 export function silenciar(v) { activo = !v; if (ctx) musica.gain.value = activo ? .5 : 0; }
 export function tocar(si) { sonando = si; if (ctx && si) { sig = ctx.currentTime + .06; } }
 
@@ -80,9 +81,9 @@ export function seguir() { // se llama en cada cuadro; programa un poquito por a
 const floor = Math.floor;
 
 export function pop(rel, racha) { // rel: tamaño del objeto respecto a la bola
-  if (!ctx || !activo) return;
+  if (!ctx) return;
   const n = [0, 3, 5, 7, 10, 12, 15, 17][racha % 8] - Math.round(rel * 14);
   osc('triangle', hz(76 + n), ctx.currentTime, .13, .22, todo, hz(83 + n));
 }
-export function golpe(v) { if (ctx && activo) osc('sine', 120, ctx.currentTime, .22, .5 * v, todo, 40); }
-export function fanfarria() { if (ctx && activo) [69, 72, 76, 81].forEach((n, i) => osc('square', hz(n), ctx.currentTime + i * .08, .22, .1, todo)); }
+export function golpe(v) { if (ctx) osc('sine', 120, ctx.currentTime, .22, .5 * v, todo, 40); }
+export function fanfarria() { if (ctx) [69, 72, 76, 81].forEach((n, i) => osc('square', hz(n), ctx.currentTime + i * .08, .22, .1, todo)); }
