@@ -589,7 +589,7 @@ renderer.setAnimationLoop(ahora => {
   const dt = min(.05, max(.001, (ahora - antes) / 1000));
   antes = ahora;
   media = mezcla(media, dt * 1000, .02);
-  if (media > 21 && nitidez > 1) { nitidez = max(1, nitidez - .25); media = 16; encuadrar(); } // si va lento, baja la resolución
+  if (media > 21 && nitidez > .7) { nitidez = max(.7, min(nitidez, devicePixelRatio) - .2); media = 16; encuadrar(); } // si va lento, baja la resolución
   if (estado !== 'pausa') paso(dt);
   M.seguir();
   dibujar(dt);
